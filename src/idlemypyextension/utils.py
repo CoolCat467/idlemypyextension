@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 # IDLE Extension Utilities
-# Copyright (C) 2023-2025  CoolCat467
+# Copyright (C) 2023-2026  CoolCat467
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -32,6 +32,7 @@ from contextlib import contextmanager
 from functools import wraps
 from idlelib import search, searchengine
 from idlelib.config import idleConf
+from inspect import currentframe
 from os.path import abspath
 from pathlib import Path
 from tkinter import TclError, Text, Tk, messagebox
@@ -52,13 +53,28 @@ if TYPE_CHECKING:
 T = TypeVar("T")
 
 LOGS_PATH = Path(idleConf.userdir) / "logs"
-TITLE: str = __title__
 
 
-def set_title(title: str) -> None:
-    """Set program title."""
-    global TITLE
-    TITLE = title
+def caller_module_name() -> str | None:
+    """Return the module name of the caller or None on error."""
+    current_frame = currentframe()
+    if current_frame is None:
+        del current_frame
+        return None
+    prior_frame = current_frame.f_back
+    del current_frame
+    if prior_frame is None:
+        del prior_frame
+        return None
+    prior_globals_ = prior_frame.f_globals
+    del prior_frame
+    try:
+        return prior_globals_.get("__package__") or prior_globals_.get(
+            "__name__",
+        )
+    finally:
+        # Avoid keeping the frame and its variables alive
+        del prior_globals_
 
 
 def get_required_config(
@@ -67,8 +83,6 @@ def get_required_config(
     extension_title: str,
 ) -> str:
     """Get required configuration file data."""
-    if __title__ == TITLE:
-        set_title(extension_title)
     config = ""
     # Get configuration defaults
     settings = "\n".join(
@@ -365,11 +379,16 @@ def temporary_overwrite(
             setattr(object_, attribute, original)
 
 
-def extension_log(content: str) -> None:
+def extension_log(content: str, module: str | None = None) -> None:
     """Log content to extension log file."""
+    if module is None:
+        module = caller_module_name() or "unknown"
+
     if not LOGS_PATH.exists():
         LOGS_PATH.mkdir(exist_ok=True)
-    log_file = LOGS_PATH / f"{TITLE}.log"
+
+    log_file = LOGS_PATH / f"{module}.log"
+
     with log_file.open("a", encoding="utf-8") as fp:
         format_time = time.strftime("[%Y-%m-%d %H:%M:%S] ")
         for line in content.splitlines(keepends=True):
@@ -378,16 +397,28 @@ def extension_log(content: str) -> None:
             fp.write("\n")
 
 
-def extension_log_exception(exc: BaseException, print_: bool = True) -> None:
+def extension_log_exception(
+    exc: BaseException,
+    print_: bool = True,
+    module: str | None = None,
+) -> None:
     """Log exception to extension log."""
+    if module is None:
+        module = caller_module_name()
+
     exception_text = "".join(traceback.format_exception(exc))
     extension_log(exception_text)
     if print_:
         print(exception_text, file=sys.stderr)
 
 
-def log_exceptions(function: Callable[PS, T]) -> Callable[PS, T]:
+def log_exceptions(
+    function: Callable[PS, T],
+    module: str | None = None,
+) -> Callable[PS, T]:
     """Log any exceptions raised."""
+    if module is None:
+        module = caller_module_name()
 
     @wraps(function)
     def wrapper(*args: PS.args, **kwargs: PS.kwargs) -> T:
@@ -395,7 +426,7 @@ def log_exceptions(function: Callable[PS, T]) -> Callable[PS, T]:
         try:
             return function(*args, **kwargs)
         except Exception as exc:
-            extension_log_exception(exc)
+            extension_log_exception(exc, module=module)
             raise
 
     return wrapper
@@ -928,7 +959,7 @@ class BaseExtension:
         edited = False
         with undo_block(self.undo):
             for index, line_text in reversed(tuple(enumerate(lines))):
-                # If after indent there is mypy comment
+                # If after indent there is extension comment
                 if line_text.lstrip().startswith(self.comment_prefix):
                     # If so, remove line
                     self.text.delete(
@@ -954,7 +985,7 @@ class BaseExtension:
         edited = False
         with undo_block(self.undo):
             for index, line_text in reversed(tuple(enumerate(lines))):
-                # If after indent there is mypy comment
+                # If after indent there is extension comment
                 if line_text.lstrip().startswith(self.comment_prefix):
                     # If so, remove line
                     self.text.delete(*get_line_selection(index))

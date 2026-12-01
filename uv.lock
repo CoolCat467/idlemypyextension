@@ -470,9 +470,22 @@ wheels = [
 ]
 
 [[package]]
+name = "idleasync"
+version = "0.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "trio" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/88/ef/1a246cb23deedfa133895508488544adc33ede39bb6bcf0a6b0c38697280/idleasync-0.0.0.tar.gz", hash = "sha256:2f2c4631fd788a19ffd99e2145d9410a2131061a2d062a6d7fd129bdcfdd181b", size = 62108, upload-time = "2026-12-01T08:12:42.863Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e2/2b/fe545088cfaeca088ae4bcfc6338be58c3411d06d4a69fb975eac7880fca/idleasync-0.0.0-py3-none-any.whl", hash = "sha256:2fcc537bb6ec4b1a6e3585d15afe483457b331a56470d65dc84ce6af323734c2", size = 48649, upload-time = "2026-12-01T08:12:41.559Z" },
+]
+
+[[package]]
 name = "idlemypyextension"
 source = { editable = "." }
 dependencies = [
+    { name = "idleasync" },
     { name = "mypy", extra = ["dmypy"] },
     { name = "orjson" },
     { name = "trio" },
@@ -504,6 +517,7 @@ requires-dist = [
     { name = "attrs", marker = "extra == 'tools'", specifier = ">=25.3.0" },
     { name = "codespell", marker = "extra == 'tools'", specifier = ">=2.3.0" },
     { name = "coverage", marker = "extra == 'tests'", specifier = ">=7.2.5" },
+    { name = "idleasync", specifier = ">=0.0.0" },
     { name = "idleuserextend", marker = "extra == 'user'", specifier = "~=0.0.3" },
     { name = "mypy", extras = ["dmypy"], specifier = ">=2.0.0" },
     { name = "orjson", specifier = ">=3.11.9" },

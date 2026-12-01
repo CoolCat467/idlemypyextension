@@ -144,7 +144,6 @@ def cli_run() -> None:
     sys.exit(run(sys.argv[1:]))
 
 
-utils.set_title(__title__)
 idlemypyextension.reload()
 
 

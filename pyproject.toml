@@ -35,6 +35,7 @@ classifiers = [
 ]
 keywords = ["mypy", "dmypy", "idle", "extension", "development", "daemon"]
 dependencies = [
+    "idleasync>=0.0.0",
     "mypy[dmypy]>=2.0.0",
     'orjson>=3.11.9',
     "trio>=0.33.0",

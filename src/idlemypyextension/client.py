@@ -47,8 +47,8 @@ from collections import ChainMap
 from typing import TYPE_CHECKING, Final, Literal, TypedDict, cast
 
 import orjson
+from idleasync.moduleguard import guard_imports
 
-from idlemypyextension.moduleguard import guard_imports
 from idlemypyextension.utils import extension_log, extension_log_exception
 
 with guard_imports({"trio", "mypy"}):

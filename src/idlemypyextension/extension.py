@@ -24,24 +24,26 @@ __title__ = "extension"
 __author__ = "CoolCat467"
 __license__ = "GNU General Public License Version 3"
 
-import contextlib
 import math
 import re
 import sys
 import traceback
-from functools import partial, wraps
+from functools import partial, update_wrapper, wraps
 from idlelib.config import idleConf
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Final, Literal
+from typing import TYPE_CHECKING, ClassVar, Final, Literal, cast
 
 import orjson
 
-from idlemypyextension import annotate, client, tktrio, utils
+from idlemypyextension import annotate, client, utils
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from idlelib.pyshell import PyShellEditorWindow
     from tkinter import Event, Misc
+
+    from idleasync.extension import idleasync as IdleAsync  # noqa: N812
+
 
 DAEMON_TIMEOUT_MIN: Final = 5
 ACTION_TIMEOUT_MIN: Final = 5
@@ -155,7 +157,7 @@ def parse_type_inspect(
 class idlemypyextension(utils.BaseExtension):  # noqa: N801
     """Add comments from mypy to an open program."""
 
-    __slots__ = ("triorun",)
+    __slots__ = ()
     # Extend the file and format menus.
     menudefs: ClassVar[
         Sequence[tuple[str, Sequence[tuple[str, str] | None]]]
@@ -228,12 +230,6 @@ class idlemypyextension(utils.BaseExtension):  # noqa: N801
         if not self.mypy_folder.exists():
             self.mypy_folder.mkdir(parents=True)
 
-        self.triorun = tktrio.TkTrioRunner(
-            self.editwin.top,
-            # self.flist,
-            restore_close=self.editwin.close,
-        )
-
         # Seems to be important to register after other
         # initialization tasks complete, otherwise sometimes
         # rightclick menu will be very laggy to open.
@@ -277,23 +273,18 @@ class idlemypyextension(utils.BaseExtension):  # noqa: N801
                 return self.get_async(as_async)
         return super().__getattribute__(attr_name)
 
-    def update_task_status(self, ignore: set[str] | None = None) -> None:
-        """Update async task statusbar entry."""
-        display = ""
-        if hasattr(self.triorun, "nursery"):
-            child_tasks = self.triorun.nursery.child_tasks
-            task_names = {task.name.rsplit(".", 1)[-1] for task in child_tasks}
-            if ignore:
-                task_names -= ignore
-            if task_names:
-                tasks = (
-                    name.removesuffix("_async").removesuffix("_event")
-                    for name in sorted(task_names)
-                )
-                tasks = (" ".join(name.split("_")).title() for name in tasks)
-                plural = "s" if len(task_names) > 1 else ""
-                display = f"Async task{plural}: {', '.join(tasks)}"
-        self.editwin.status_bar.set_label("asyncstatus", display, side="right")
+    def _warn_no_idleasync(self) -> None:
+        """Warn that idleasync is not active."""
+        filename: str | None = self.files.filename
+        if filename is None:
+            self.text.bell()
+            return
+        self.add_comment_block(
+            filename,
+            self.editwin.getlineno(),
+            ("idleasync not active, cannot run asynchronous function.",),
+        )
+        self.text.bell()
 
     def get_async(
         self,
@@ -304,18 +295,18 @@ class idlemypyextension(utils.BaseExtension):  # noqa: N801
 
         # Type of decorated function contains type `Any`
         @wraps(async_function)
-        async def task_status_wrap(event: Event[Misc]) -> None:  # type: ignore[misc]
-            self.update_task_status()
-            try:
-                await async_function(event)
-            finally:
-                self.update_task_status({name})
-
-        # Type of decorated function contains type `Any`
-        @wraps(async_function)
         @utils.log_exceptions
         def call_trio(event: Event[Misc]) -> str:  # type: ignore[misc]
-            self.triorun(partial(task_status_wrap, event))
+            idleasync = cast(
+                "IdleAsync | None",
+                self.editwin.extensions.get("idleasync"),
+            )
+            if idleasync is None:
+                self._warn_no_idleasync()
+                return "break"
+            idleasync.run(
+                update_wrapper(partial(async_function, event), async_function),
+            )
             return "break"
 
         return call_trio
@@ -652,10 +643,12 @@ class idlemypyextension(utils.BaseExtension):  # noqa: N801
             # If server started properly, add project directory daemon
             # checked to the status file.
             project_path = file.parent
-            await client.add_status_project_path(
-                self.status_file,
-                project_path,
-            )
+            if not (await self.get_path_relative_to_project(project_path))[1]:
+                debug(f"{project_path = }")
+                await client.add_status_project_path(
+                    self.status_file,
+                    project_path,
+                )
 
         command = f"dmypy --status-file='{self.status_file}' check --export-types {str(relative_file)!r}"
         debug(f"{command = }")
@@ -1150,13 +1143,11 @@ class idlemypyextension(utils.BaseExtension):  # noqa: N801
             if hasattr(self, attr_name):
                 self.text.event_delete(f"<<{bind_name}>>")
 
-    @utils.log_exceptions
-    def on_reload(self) -> None:
-        """Extension cleanup before IDLE window closes."""
-        # Wrapped in try except so failure doesn't cause zombie windows.
-        with contextlib.suppress(AttributeError):
-            del self.triorun
-        try:
-            self.unregister_async_events()
-        except Exception as exc:
-            utils.extension_log_exception(exc)
+    ##@utils.log_exceptions
+    ##def on_reloading(self) -> None:
+    ##    """Extension cleanup before IDLE window closes."""
+    ##    # Wrapped in try except so failure doesn't cause zombie windows.
+    ##    try:
+    ##        self.unregister_async_events()
+    ##    except Exception as exc:
+    ##        utils.extension_log_exception(exc)
