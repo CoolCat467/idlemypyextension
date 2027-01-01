@@ -607,11 +607,14 @@ class Parser:
         self.tokens = tokens
         self.i = 0
 
-    def parse_type_list(self) -> list[TypeValue]:
+    def parse_type_list(
+        self,
+        allow_star_prefix: bool = False,
+    ) -> list[TypeValue]:
         """Parse comma separated type list."""
         types = []
         while self.lookup() not in (")", "]"):
-            type_ = self.parse_type()
+            type_ = self.parse_type(allow_star_prefix)
             types.append(type_)
             string = self.lookup()
             if string == ",":
@@ -669,31 +672,62 @@ class Parser:
                 return types
             self.expect("|")
 
-    def read_dotted_name_with_spaces(self, add: str = "") -> DottedName:
+    def read_dotted_name_with_spaces(
+        self,
+        allow_star_prefix: bool = False,
+    ) -> DottedName:
         """Parse dotted name token for modules with spaces in the filename."""
+        name = []
+        prefix = ""
+        if allow_star_prefix:
+            if self.lookup() == "*":
+                prefix = "*"
+                self.expect("*")
+            if self.lookup() == "*":
+                prefix += "*"
+                self.expect("*")
+
         token = self.expect_type(DottedName)
         if token.text is None:
             self.fail("Expected token text to be string, got None")
-        if self.count_unprocessed_tokens() > 0 and isinstance(
+        name.append(token.text)
+
+        while self.count_unprocessed_tokens() > 0 and isinstance(
             self.peek(),
             DottedName,
         ):
-            return self.read_dotted_name_with_spaces(f"{add}{token.text} ")
-        return DottedName(f"{add}{token.text}")
+            token = self.expect_type(DottedName)
+            if token.text is None:
+                self.fail("Expected token text to be string, got None")
+            name.append(token.text)
+        return DottedName(prefix + " ".join(name))
 
-    def parse_single(self) -> TypeValue:
+    ##def read_dotted_name_with_spaces(self, add: str = "") -> DottedName:
+    ##    """Parse dotted name token for modules with spaces in the filename."""
+    ##    token = self.expect_type(DottedName)
+    ##    if token.text is None:
+    ##        self.fail("Expected token text to be string, got None")
+    ##    if self.count_unprocessed_tokens() > 0 and isinstance(
+    ##        self.peek(),
+    ##        DottedName,
+    ##    ):
+    ##        return self.read_dotted_name_with_spaces(f"{add}{token.text} ")
+    ##    return DottedName(f"{add}{token.text}")
+
+    def parse_single(self, allow_star_prefix: bool = False) -> TypeValue:
         """Parse single, does not look for | unions. Do not use directly."""
         if self.lookup() == "[":
             # Callable[[...], ...]
             #          ^^^^^
             self.expect("[")
-            args = self.parse_type_list()
+            args = self.parse_type_list(allow_star_prefix)
             self.expect("]")
             return TypeValue("", args)
         # token = self.expect_type(DottedName)
         # if token.text is None:
         #     self.fail("Expected token text to be string, got None")
-        token = self.read_dotted_name_with_spaces()
+        token = self.read_dotted_name_with_spaces(allow_star_prefix)
+        # debug(f'{token = }')
         assert token.text is not None
         if token.text == "Any":
             return TypeValue("Any")
@@ -721,6 +755,11 @@ class Parser:
             args = self.parse_type_list()
             self.expect(")")
             return TypeValue(token.text, args)
+        if token.text == "functools._Wrapped":
+            self.expect("[")
+            args = self.parse_type_list(True)
+            self.expect("]")
+            return TypeValue(token.text, args)
         if self.lookup() == "[":
             self.expect("[")
             args = self.parse_type_list()
@@ -736,9 +775,9 @@ class Parser:
         assert body.text is not None
         return body.text
 
-    def parse_type(self) -> TypeValue:
+    def parse_type(self, allow_star_prefix: bool = False) -> TypeValue:
         """Parse type including | unions."""
-        type_value = self.parse_single()
+        type_value = self.parse_single(allow_star_prefix)
         if self.lookup() == "|":
             self.expect("|")
             args = [type_value, *self.parse_union_list()]
@@ -822,7 +861,7 @@ def get_annotation(
     get_line: Callable[[int], str],
 ) -> tuple[str, int]:
     """Return annotation and end line."""
-    # debug(f"{annotation = }\n")
+    debug(f"{annotation = }\n")
 
     # Get definition tokens
     try:
@@ -975,6 +1014,8 @@ def get_annotation(
     # debug(f'{parser.rest_tokens() = }')
     parser.expect("->")
     new_lines += " -> "
+    # debug(f"{new_lines = }")
+    # debug(f'{parser.rest_tokens() = }')
     ret_type = str(parser.parse_type())
     new_lines += ret_type
     while True:
@@ -1004,4 +1045,14 @@ def run(annotation: dict[str, object]) -> None:  # pragma: nocover
 
 if __name__ == "__main__":  # pragma: nocover
     print(f"{__title__}\nProgrammed by {__author__}.\n")
-    # run(annotation)
+    annotation = {
+        "func_name": "transformer",
+        "line": 92,
+        "path": "/home/samuel/Desktop/Python/Tools/Burrows-Wheeler Transform.py",
+        "samples": 0,
+        "signature": {
+            "arg_types": ["Callable[..., Any]", "str"],
+            "return_type": "functools._Wrapped[[*Any, **Any], Any, [*args: Any, **kwargs: Any], Any]",
+        },
+    }
+    run(annotation)

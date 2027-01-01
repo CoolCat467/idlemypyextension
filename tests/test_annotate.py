@@ -638,6 +638,16 @@ def test_invalid_tokenize_definition() -> None:
             """def lambda_arg_test(call_func: Callable[[int, int], int] = lambda x, y: x+y) -> int:""",
             None,
         ),
+        (
+            """def transformer(func, end="$"):""",
+            [
+                "Callable[..., Any]",
+                "str",
+            ],
+            "functools._Wrapped[[*Any, **Any], Any, [*args: Any, **kwargs: Any], Any]",
+            """def transformer(func: Callable[..., Any], end: str = "$") -> functools._Wrapped[[*Any, **Any], Any, [*args:Any, **kwargs:Any], Any]:""",
+            None,
+        ),
     ],
 )
 def test_get_annotation(
