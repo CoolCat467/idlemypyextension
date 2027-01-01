@@ -46,7 +46,7 @@ import sys
 from collections import ChainMap
 from typing import TYPE_CHECKING, Final, Literal, TypedDict, cast
 
-import orjson
+import meteorjson
 from idleasync.moduleguard import guard_imports
 
 from idlemypyextension.utils import extension_log, extension_log_exception
@@ -169,7 +169,7 @@ async def _read_status(
 
     contents = await path.read_text(encoding="utf-8")
     try:
-        data = orjson.loads(contents)
+        data = meteorjson.loads(contents)
     except Exception as exc:
         extension_log_exception(exc)
         raise BadStatusError("Malformed status file (not JSON)") from exc
@@ -187,7 +187,7 @@ async def _write_status(
     Does not create parent directory structure.
     """
     path = trio.Path(status_file)
-    await path.write_bytes(orjson.dumps(data) + b"\n")
+    await path.write_bytes(meteorjson.dumps(data) + b"\n")
 
 
 async def add_status_project_path(
@@ -259,7 +259,7 @@ def _read_request_response_json(request_response: str | bytes) -> Response:
     """Read request response json."""
     # debug(f'{request_response = }')
     try:
-        data = orjson.loads(request_response)
+        data = meteorjson.loads(request_response)
     except Exception as exc:
         extension_log_exception(exc)
         return {"error": "Data received is not valid JSON"}
@@ -428,7 +428,7 @@ async def request(
     # output accordingly.
     args["is_tty"] = False
     args["terminal_width"] = 80
-    request_arguments = orjson.dumps(args)
+    request_arguments = meteorjson.dumps(args)
     _pid, name = await get_status(status_file)
 
     async with REQUEST_LOCK:

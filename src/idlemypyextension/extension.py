@@ -33,7 +33,7 @@ from idlelib.config import idleConf
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Final, Literal, cast
 
-import orjson
+import meteorjson
 
 from idlemypyextension import annotate, client, utils
 
@@ -755,7 +755,7 @@ class idlemypyextension(utils.BaseExtension):  # noqa: N801
             self.text.bell()
             return
 
-        annotations = orjson.loads(response["out"])
+        annotations = meteorjson.loads(response["out"])
 
         line = annotations[0]["line"]
 
@@ -1023,7 +1023,7 @@ class idlemypyextension(utils.BaseExtension):  # noqa: N801
         for comment in parse_type_inspect(response, str(file), start_line):
             pointer = self.get_pointers([comment])
             contents = comment.contents
-            data = orjson.loads(contents)
+            data = meteorjson.loads(contents)
             lines = []
             for type_, attributes in data.items():
                 lines.append(
